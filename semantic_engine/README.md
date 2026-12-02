@@ -4,28 +4,13 @@ Semantic Engine is the local indexing and retrieval library shared by Ridulian a
 
 ## Run the engine
 
-In this workspace, use `./semantic-engine` or `./loa-semantic`. Both accept the same arguments and use the same registration. A standalone Python 3.12 environment can install the package with `python -m pip install ./semantic_engine` from the workspace root. Supply the InferenceD project's `inference-client` 0.4 wheel in that environment. The normal workspace installer also stages matching tokenizer files and optional OCR helpers. For an independent installation, `--tokenizer` can point at the selected model's verified tokenizer. Document formats that need external tools use the available Poppler, Tesseract or catdoc executables.
+In this workspace, use `./semantic-engine` or `./loa-semantic`. Both accept the same arguments and use the same registration. A standalone Python 3.12 environment can install the package with `python -m pip install ./semantic_engine` from the workspace root. Supply the InferenceD project's `inference-client` 0.4 wheel in that environment. The workspace installer also stages tokenizer files and OCR helpers when they are available in the checkout. For an independent installation, `--tokenizer` can point at the selected model's verified tokenizer. Document formats that need external tools use the available Poppler, Tesseract or catdoc executables.
 
-For the standalone source, installation options and release assets, see [Semantic Engine](https://github.com/cj-torres/semantic-engine).
+This directory contains Semantic Engine 0.3.1. With the published InferenceD 0.4.2rc6 catalog, install BGE Small using `hf-infget install bge-small` and select the registered name `bge-small-en-v1.5` when configuring a fresh index. The engine verifies the matching tokenizer from the Hugging Face cache, or from a path supplied through `--tokenizer`. [Semantic Engine 0.3.1](https://github.com/cj-torres/semantic-engine/tree/v0.3.1)
 
-### Build the Ridulian service package from source
+### Shared directory service
 
-Run these commands from the LOA checkout root on Debian-compatible amd64 Linux with Python 3.12, `dpkg-deb`, `curl` and GNU tar. Use a Python environment containing the InferenceD client SDK and Hugging Face Tokenizers. The 0.3.0 release used `inference-client==0.4.0` and `tokenizers==0.23.2`. InferenceD supplies the SDK wheel. When building against a sibling InferenceD source checkout, install its compatible SDK with `python -m pip install ../inferenced/packages/inference-client 'tokenizers==0.23.2'`.
-
-The builder reads its native assets from the ignored `.runtime` directory. Fetch the two pinned inputs and verify them before packaging. [Qdrant release](https://github.com/qdrant/qdrant/releases/tag/v1.16.3) · [Harrier tokenizer and SHA-256](https://huggingface.co/microsoft/harrier-oss-v1-0.6b/blob/f9b9dc8d367d443f2479d27aa5d8d2850c0774ee/tokenizer.json)
-
-```sh
-set -e
-mkdir -p .runtime/bin .runtime/models/harrier-0.6b
-curl -fL -o .runtime/qdrant.tar.gz https://github.com/qdrant/qdrant/releases/download/v1.16.3/qdrant-x86_64-unknown-linux-gnu.tar.gz
-echo '62e42e3e0fffd609365363be85b63ec27b215b8e7ac9929cf5736c49af0416ec  .runtime/qdrant.tar.gz' | sha256sum -c -
-tar -xzf .runtime/qdrant.tar.gz -C .runtime/bin qdrant
-curl -fL -o .runtime/models/harrier-0.6b/tokenizer.json https://huggingface.co/microsoft/harrier-oss-v1-0.6b/resolve/f9b9dc8d367d443f2479d27aa5d8d2850c0774ee/tokenizer.json
-echo 'def76fb086971c7867b829c23a26261e38d9d74e02139253b38aeb9df8b4b50a  .runtime/models/harrier-0.6b/tokenizer.json' | sha256sum -c -
-python semantic_engine/system/build_package.py --qdrant .runtime/bin/qdrant \
-  --site-packages "$(python -c 'import sysconfig; print(sysconfig.get_path("platlib"))')"
-dpkg-deb --info semantic_engine/dist/ridulian-index_0.3.0_amd64.deb
-```
+The `ridulian-index` service, including its Debian package and build instructions, is released by Semantic Engine. The workspace installer stages the semantic CLI for the desktop user. Install the service separately for shared directory indexes. [Release packages](https://github.com/cj-torres/semantic-engine/releases/tag/v0.3.1) · [Package build instructions](https://github.com/cj-torres/semantic-engine/blob/v0.3.1/OPERATIONS.md)
 
 ## Desktop storage
 
@@ -37,7 +22,7 @@ dpkg-deb --info semantic_engine/dist/ridulian-index_0.3.0_amd64.deb
 Sapho's Linux installer provisions personal storage. To select a private directory manually, use the command below. Omit `--data-dir` to accept the default. Setup generates credentials, starts the bundled Qdrant on loopback with TLS and creates its collections. Subsequent engine calls restart it on demand after logout or reboot. A standalone wheel also needs a Qdrant 1.16+ executable and OpenSSL. Repeating setup preserves the registered database. An existing SQLite or external registration stays selected until an explicit migration.
 
 ```sh
-semantic-engine setup-personal --data-dir "$HOME/Documents/Sapho index"
+semantic-engine setup-personal --data-dir "$HOME/Documents/Sapho index" --model bge-small-en-v1.5
 ```
 
 Ridulian's Debian installer creates the service account, private key and protected data directory. The Debian configuration question `ridulian-index/data-directory` selects another system location at first install. For unattended installs, preseed an absolute path such as `/srv/ridulian` under an existing administrator-owned parent. Reserve the directory for this service. Data survives package removal and upgrades. Configure this path before indexing. Changing a populated database's location requires an offline move.

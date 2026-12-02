@@ -31,13 +31,34 @@ The default install prefix is `~/.local/share/loa-workspace`. On upgrade, activa
 | Component | What it owns | How it connects to LOA |
 | --- | --- | --- |
 | [LOA](https://github.com/cj-torres/LOA) | MCP and terminal tools, workspace permissions and operation results | Translates requests into calls to Linux services, Semantic Engine and InferenceD. |
-| [Semantic Engine](https://github.com/cj-torres/semantic-engine) | Document ingestion, named collections, embedding profiles and ranked passage retrieval | The workspace installer includes a matching engine snapshot. The semantic MCP tools pass authorized documents and queries to it. |
+| [Semantic Engine](https://github.com/cj-torres/semantic-engine) | Document ingestion, named collections, embedding profiles and ranked passage retrieval | The workspace installer includes Semantic Engine 0.3.1. The semantic MCP tools pass authorized documents and queries to it. |
 | [InferenceD](https://github.com/cj-torres/inferenced) | Model registration, loading and inference jobs | LOA's inference tools call its Unix socket directly. Semantic Engine uses the same daemon for embeddings. File navigation works with the daemon offline. |
 | [Ridulian](https://github.com/cj-torres/ridulian) | Directory indexing and semantic search from the Nemo file manager | Its client uses Semantic Engine's directory-index service. LOA can query those registered indexes with `loa_semantic_search_passages` and `source: "directory"`. |
 
-The published InferenceD revision installs model recipes with `hf-infget`. LOA's optional component catalog and installation tools expect a separate `inference-components` executable. With the public InferenceD distribution, install a model through `hf-infget` and use LOA's registry and inference tools to access it. [InferenceD model setup](https://github.com/cj-torres/inferenced#readme)
+LOA's optional component catalog and installation tools look for the `inference-components` executable. The public InferenceD release supplies `hf-infget` for installing models. LOA's registry and inference tools can then use those models.
 
-To enable model-backed searches, run InferenceD with a compatible registered embedding model and tokenizer. For private Qdrant storage, install Qdrant 1.16 or later and OpenSSL, then run the installed engine's `setup-personal` command. It provisions the desktop user's own credentials and defaults to user data storage. Use `setup-personal --data-dir PATH` to select the data directory when creating it. System-wide directory indexes require the separately installed Ridulian index service. [Semantic storage and setup](semantic_engine/README.md)
+### Enable semantic search
+
+Install and start InferenceD with its published CPU model catalog. Run `hf-infget install bge-small` to register BGE Small. If you built the InferenceD recipes locally, pass `--wheelhouse PATH` to the directory containing those recipe wheels. Semantic Engine verifies the tokenizer in the Hugging Face cache used by the downloader. For a custom cache, set `HF_HUB_CACHE` in the MCP server environment or pass `--tokenizer /absolute/path/to/tokenizer.json` when setting up storage. [InferenceD model setup](https://github.com/cj-torres/inferenced#readme)
+
+With Qdrant 1.16 or later and OpenSSL installed, run this command for a new personal index. It creates credentials for your desktop account and keeps the database in user data storage. Add `--data-dir PATH` to choose its location on first use.
+
+```sh
+engine="$HOME/.local/share/loa-workspace/current/semantic/semantic-engine"
+"$engine" setup-personal --model bge-small-en-v1.5
+```
+
+Use `loa_semantic_ingest_document` on a file in the authorized workspace, then call `loa_semantic_search_passages` with the location and your query. Shared folder indexes use the separate Ridulian index service. [Semantic storage and setup](semantic_engine/README.md) · [First indexed file](https://github.com/cj-torres/semantic-engine/blob/v0.3.1/README.md#search-your-first-file)
+
+### Updating Semantic Engine
+
+The full workspace runs its bundled engine. Install a newer LOA release to update that copy. For an MCP deployment that follows Semantic Engine independently, install LOA's MCP server by itself in a separate prefix. Its semantic adapter will load the engine installed in the selected virtual environment. With the dependencies above installed and the environment active, run this command from the LOA checkout.
+
+```sh
+python loa-mcp/deploy/install_workspace.py --prefix "$HOME/.local/share/loa-mcp"
+```
+
+That command reuses your existing LOA workspace configuration. On a fresh installation, also supply `--root "project=$HOME/LOA-workspace"` for an existing directory. Register the new STDIO command it prints. For later updates, activate that environment, install the downloaded wheel with `python -m pip install --upgrade /path/to/semantic_engine-VERSION-py3-none-any.whl`, and reconnect your MCP client. [Semantic Engine releases](https://github.com/cj-torres/semantic-engine/releases)
 
 ## Tool access
 

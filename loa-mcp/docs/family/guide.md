@@ -43,7 +43,7 @@ the private `semantic.ini` beside the selected `workspace.json`. To select
 that registration on the CLI, put `--config /path/to/semantic.ini` before the
 subcommand. Run `semantic-engine status` to inspect backend selection.
 
-Run `semantic-engine setup-personal` for a private Qdrant in the user's data directory.
+Run `semantic-engine setup-personal --model bge-small-en-v1.5` for a private Qdrant using the registered BGE Small model. Existing registrations that use other models can retain them.
 To use an existing server, a fresh `semantic-engine register-qdrant --url http://127.0.0.1:6333 --namespace desktop`
 registration enables both document search and named collections in Qdrant. If you already
 have a SQLite registration, use `semantic-engine migrate-collections --url http://127.0.0.1:6333 --namespace desktop`
