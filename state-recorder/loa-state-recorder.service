@@ -1,0 +1,12 @@
+[Unit]
+Description=LOA passive Linux state recorder
+
+[Service]
+ExecStart=%h/.local/bin/loa-state-recorder
+Restart=on-failure
+RestartSec=60s
+UMask=0077
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

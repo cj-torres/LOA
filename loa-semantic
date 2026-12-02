@@ -1,0 +1,14 @@
+#!/bin/sh
+set -eu
+
+app_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+python=${LOA_SEMANTIC_PYTHON:-}
+if [ -z "$python" ] && [ -f "$app_dir/.python" ]; then
+    IFS= read -r python < "$app_dir/.python"
+fi
+python=${python:-/opt/loa/venv/bin/python}
+if [ ! -x "$python" ]; then
+    python=$(command -v "$python" || command -v python3)
+fi
+export PYTHONPATH="$app_dir${PYTHONPATH:+:$PYTHONPATH}"
+exec "$python" -BP -m loa.semantic_ingest "$@"

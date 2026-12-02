@@ -1,0 +1,26 @@
+{
+  "spec_revision": "0.4-draft.2",
+  "active_modules": [
+    "core",
+    "files",
+    "search",
+    "apps",
+    "daemons",
+    "inference",
+    "storage",
+    "desktop",
+    "network",
+    "web",
+    "wine",
+    "semantic"
+  ],
+  "deferred_modules": [],
+  "excluded_modules": [
+    "backup",
+    "memory",
+    "projects"
+  ],
+  "default_excludes_deferred": true,
+  "implementation_version": "0.7.0",
+  "existing_semantic_runtime_mutated": false
+}

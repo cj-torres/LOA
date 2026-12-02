@@ -1,0 +1,39 @@
+[Unit]
+Description=LOA local Qdrant 1.16.3
+RequiresMountsFor=/srv/loa-vector
+After=network.target srv-loa\x2dvector.mount
+BindsTo=srv-loa\x2dvector.mount
+ConditionPathIsMountPoint=/srv/loa-vector
+
+[Service]
+User=loa-qdrant
+Group=loa-qdrant
+ExecStartPre=/opt/loa/venv/bin/python -I -m loa check-vector-mount
+ExecStart=/opt/loa/qdrant --config-path /etc/loa/qdrant.yaml
+WorkingDirectory=/srv/loa-vector/qdrant
+NoNewPrivileges=yes
+PrivateTmp=yes
+DevicePolicy=closed
+ProtectSystem=strict
+ReadWritePaths=/srv/loa-vector/qdrant
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+# openat2 is required for race-safe path containment; this systemd flag blocks it.
+RestrictSUIDSGID=no
+CapabilityBoundingSet=
+RestrictNamespaces=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_UNIX AF_INET
+IPAddressDeny=any
+IPAddressAllow=localhost
+MemoryMax=2G
+CPUQuota=150%
+TasksMax=128
+LimitNOFILE=4096
+UMask=0077
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

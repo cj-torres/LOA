@@ -1,0 +1,38 @@
+[Unit]
+Description=Isolated LOA MCP connection
+Requires=loa-broker.service
+After=loa-broker.service
+
+[Service]
+User=loa-diagnostics
+Group=loa-diagnostics
+SupplementaryGroups=systemd-journal
+RootDirectory=/var/lib/loa-jail
+MountAPIVFS=yes
+BindReadOnlyPaths=/usr /opt/loa /etc/os-release /etc/passwd /etc/group /etc/nsswitch.conf /etc/ld.so.cache /etc/loa/policy.json /etc/loa/qdrant-read.key /sys /var/lib/dpkg /var/lib/apt/lists /run/dbus /run/systemd/system -/run/log/journal -/var/log/journal /run/loa /srv/loa-vector -/dev/disk/by-uuid/@VECTOR_UUID@:/dev/disk/by-uuid/@VECTOR_UUID@
+ExecStart=/opt/loa/venv/bin/python -I -m loa serve
+StandardInput=socket
+StandardOutput=inherit
+StandardError=journal
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+# openat2 is required for race-safe path containment; this systemd flag blocks it.
+RestrictSUIDSGID=no
+CapabilityBoundingSet=
+RestrictNamespaces=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_NETLINK
+IPAddressDeny=any
+IPAddressAllow=localhost
+MemoryMax=768M
+CPUQuota=100%
+TasksMax=32
+LimitNOFILE=128
+UMask=0077
+Environment=HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 PYTHONDONTWRITEBYTECODE=1

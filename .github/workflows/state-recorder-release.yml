@@ -1,0 +1,115 @@
+name: Release Linux state recorder
+
+on:
+  push:
+    tags:
+      - 'state-recorder-v*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: state-recorder-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and test the installer
+        shell: bash
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          if [[ -f state-recorder/Cargo.toml ]]; then cd state-recorder; fi
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["package"]["version"])')
+          if [[ "$GITHUB_REF_NAME" != "state-recorder-v$version" ]]; then
+            echo "Expected tag state-recorder-v$version for this Cargo.toml" >&2
+            exit 1
+          fi
+          test "$(uname -m)" = "$ARCH"
+          cargo test --locked
+          ./package-release.sh "$RUNNER_TEMP/release"
+          cd "$RUNNER_TEMP/release"
+          installer="loa-state-recorder-linux-$ARCH.run"
+          sha256sum --check "$installer.sha256"
+          export HOME="$RUNNER_TEMP/recorder-user"
+          export XDG_CONFIG_HOME="$HOME/.config" XDG_STATE_HOME="$HOME/.local/state"
+          sh "./$installer" --no-start
+          "$HOME/.local/bin/loa-state-recorder" --count 2 --interval 0.1
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          path, = (Path(os.environ["XDG_STATE_HOME"]) / "loa-state-recorder").glob("state-*.jsonl")
+          header, first, second = map(json.loads, path.read_text().splitlines())
+          assert header["machine"]["architecture"] == os.environ["ARCH"]
+          assert (first["sequence"], second["sequence"]) == (0, 1)
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: recorder-${{ matrix.arch }}
+          path: |
+            ${{ runner.temp }}/release/*.run
+            ${{ runner.temp }}/release/*.run.sha256
+          if-no-files-found: error
+          overwrite: true
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: recorder-*
+          merge-multiple: true
+          path: release
+      - name: Publish tested installers
+        working-directory: release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          assets=()
+          for arch in x86_64 aarch64; do
+            installer="loa-state-recorder-linux-$arch.run"
+            sha256sum --check "$installer.sha256"
+            assets+=("$installer" "$installer.sha256")
+          done
+
+          tag=$GITHUB_REF_NAME
+          base="$GITHUB_SERVER_URL/$GH_REPO/releases/download/$tag"
+          cat > "$RUNNER_TEMP/release-notes.md" <<EOF
+          Run this command from a Linux terminal as your ordinary user. It downloads the installer for your processor and starts recording.
+
+          \`\`\`sh
+          curl --fail --location --output loa-install.run "$base/loa-state-recorder-linux-\$(uname -m).run" && sh loa-install.run
+          \`\`\`
+
+          To download manually, choose [x86-64]($base/loa-state-recorder-linux-x86_64.run) or [ARM64]($base/loa-state-recorder-linux-aarch64.run). Pass \`--no-start\` to the installer for foreground use. The default settings are five seconds per sample and a 1 GiB recording limit.
+          EOF
+
+          if draft=$(gh release view "$tag" --json isDraft --jq .isDraft); then
+            if [[ "$draft" == false ]]; then
+              echo "Release $tag is already published."
+              exit 0
+            fi
+          else
+            gh release create "$tag" --verify-tag --draft --title "State recorder ${tag#state-recorder-}" --notes-file "$RUNNER_TEMP/release-notes.md"
+          fi
+          gh release upload "$tag" "${assets[@]}" --clobber
+          gh release edit "$tag" --draft=false

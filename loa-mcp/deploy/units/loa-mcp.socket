@@ -1,0 +1,20 @@
+[Unit]
+Description=Local STDIO bridge to isolated LOA MCP
+# Broker dependencies belong on loa-mcp@.service. Ordering this early-boot
+# socket after a regular service creates a sockets.target/basic.target cycle.
+
+[Socket]
+# Keep the client socket outside the broker's RuntimeDirectory: systemd may
+# recursively reset ownership there when starting loa-broker.service.
+ListenStream=/run/loa-mcp/mcp.sock
+DirectoryMode=0755
+Accept=yes
+SocketMode=0660
+SocketUser=root
+SocketGroup=@SOCKET_GROUP@
+MaxConnections=4
+TriggerLimitIntervalSec=60
+TriggerLimitBurst=20
+
+[Install]
+WantedBy=sockets.target

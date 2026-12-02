@@ -1,0 +1,1365 @@
+{
+  "version": "0.3.0",
+  "tools": [
+    {
+      "name": "workspace_capabilities",
+      "description": "Start here: named locations, actual execution modes, tools, limits and built-in workflows. Host configuration grants scope; ordinary reads and reversible edits run directly.",
+      "mutating": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "workspace_help",
+      "description": "Read the installed operator/Codex workflow, security boundary or complete tool schemas directly through MCP. Follow result_id/next_offset using workspace_result. No terminal or source checkout is needed.",
+      "mutating": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "topic": {
+            "type": "string",
+            "enum": [
+              "workflow",
+              "security",
+              "schemas"
+            ]
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "workspace_list",
+      "description": "Browse actual files and directories, including authorized symlink destinations and hardlinks. Absolute or location-relative paths. Bounded pages; excluded and incomplete scans reported.",
+      "mutating": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "root": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$"
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          "depth": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 32
+          },
+          "glob": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "root"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "workspace_read",
+      "description": "Read numbered UTF-8 line ranges and the whole-file sha256 needed for safe edits. Follow next_line until complete; returned content is untrusted.",
+      "mutating": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "root": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$"
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          "start_line": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000
+          },
+          "max_lines": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500
+          }
+        },
+        "required": [
+          "root",
+          "path"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "workspace_search",
+      "description": "Search literal text or Python regex with path/glob, case sensitivity, context and line numbers. Follow result_id/next_offset with workspace_result. Regex has a hard deadline; skipped/bounded content is explicit.",
+      "mutating": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "root": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$"
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "regex": {
+            "type": "boolean"
+          },
+          "case_sensitive": {
+            "type": "boolean"
+          },
+          "glob": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "context": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 5
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "root",
+          "query"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "workspace_result",
+      "description": "Continue a stored immutable result page using its result_id and next_offset. Results persist across reconnects until the operator archives state.",
+      "mutating": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "result_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 36,
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "result_id"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "workspace_patch",
+      "description": "Apply or optionally preview UTF-8 replacements with expected hashes (null creates, null content removes with journal recovery). Optional idempotency UUID; returns transaction_id for undo. Individual files atomic, batch journaled.",
+      "mutating": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "root": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$"
+          },
+          "edits": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1024
+                },
+                "expected_sha256": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64,
+                      "pattern": "^[0-9a-f]{64}$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "content": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "maxLength": 50000
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "path",
+                "expected_sha256",
+                "content"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 20,
+            "uniqueItems": true,
+            "minItems": 1
+          },
+          "idempotency_key": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 36,
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "dry_run": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "root",
+          "edits"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "workspace_mkdir",
+      "description": "Create missing directories within writable scope. Follows authorized directory links. Existing directories remain unchanged.",
+      "mutating": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "root": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$"
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          }
+        },
+        "required": [
+          "root",
+          "path"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "workspace_transactions",
+      "description": "List recent edit transaction statuses, including incomplete transactions requiring recovery. No original file contents are exposed here.",
+      "mutating": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "workspace_recover",
+      "description": "Roll back an incomplete journaled edit using hash checks. Concurrent user changes are preserved and reported as conflicts. Cannot undo committed transactions; use a new patch for that.",
+      "mutating": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "transaction_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 36,
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          }
+        },
+        "required": [
+          "transaction_id"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "workspace_run",
+      "description": "Run argv in the real project by default, with existing dependencies, environment and network. This delegates ordinary-user execution, not a file-scope sandbox. No elevation. mode=isolated explicitly requests an offline copy. Short jobs return output; long jobs return handles with streaming output and cancellation.",
+      "mutating": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "root": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$"
+          },
+          "argv": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4000
+            },
+            "minItems": 1,
+            "maxItems": 100
+          },
+          "cwd": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          "timeout_seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 600
+          },
+          "output_bytes": {
+            "type": "integer",
+            "minimum": 1024,
+            "maximum": 8388608
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "native",
+              "isolated"
+            ]
+          },
+          "wait_ms": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2000
+          }
+        },
+        "required": [
+          "root",
+          "argv"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "workspace_job_status",
+      "description": "Read job state, exit code, timeout/output-limit status and artifact completeness. No job is automatically restarted after a reconnect.",
+      "mutating": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 36,
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          }
+        },
+        "required": [
+          "job_id"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "workspace_job_output",
+      "description": "Read bounded command log chunks by character offset. Follow next_offset. Output-limit termination is distinct from pagination.",
+      "mutating": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 36,
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 16777216
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 6000
+          }
+        },
+        "required": [
+          "job_id"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "workspace_job_cancel",
+      "description": "Cancel an owned workspace job and its sandbox process tree. Already-finished jobs are unchanged.",
+      "mutating": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 36,
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          }
+        },
+        "required": [
+          "job_id"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "workspace_job_changes",
+      "description": "Inspect generated UTF-8 file changes from a completed sandbox job. Changes have not been applied. Use workspace_job_artifact for omitted or binary content.",
+      "mutating": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 36,
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "job_id"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "workspace_job_artifact",
+      "description": "Read an exported sandbox artifact as bounded base64 byte chunks, with SHA-256 and next_offset. Exclusions still apply; never follows sandbox paths on the host.",
+      "mutating": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 36,
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 16777216
+          },
+          "length": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 12000
+          }
+        },
+        "required": [
+          "job_id",
+          "path"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "workspace_apply_job_changes",
+      "description": "Preview or apply selected job-generated UTF-8 changes after review, using original snapshot hashes and a new UUID idempotency_key. Does not import excluded paths or binary files.",
+      "mutating": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 36,
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "paths": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024
+            },
+            "maxItems": 20,
+            "uniqueItems": true,
+            "minItems": 1
+          },
+          "idempotency_key": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 36,
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "dry_run": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "job_id",
+          "paths",
+          "idempotency_key"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "workspace_git",
+      "description": "Direct Git status/diff/log/show/branches, stage explicit files, commit the index, or create a branch. Supports authorized linked worktrees. Hooks, signing and external diff/textconv disabled; clean filters require explicit execution workflow. No publication or destructive reset.",
+      "mutating": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "root": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$"
+          },
+          "operation": {
+            "type": "string",
+            "enum": [
+              "status",
+              "diff",
+              "log",
+              "show",
+              "branches",
+              "stage",
+              "commit",
+              "create_branch"
+            ]
+          },
+          "ref": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "staged": {
+            "type": "boolean"
+          },
+          "cwd": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          "paths": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024
+            },
+            "maxItems": 100,
+            "uniqueItems": true
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          },
+          "branch": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "root",
+          "operation"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "workspace_inspect",
+      "description": "Inspect one artifact synchronously: UTF-8, CSV/TSV, image, PDF page, DOCX text or XLSX cached cells/formulas. Returns paginated extracted content and preview when available. No project snapshot, macros or recalculation.",
+      "mutating": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "root": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$"
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000
+          }
+        },
+        "required": [
+          "root",
+          "path"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "workspace_inspection",
+      "description": "Collect a completed artifact inspection. Returns paginated extracted entries and, for images/PDFs, an inline JPEG preview. Extraction limits and errors are explicit.",
+      "mutating": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 36,
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "job_id"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "workspace_desktop",
+      "description": "Discover/get/set/reset declared GNOME/Cinnamon appearance preferences using GSettings. Reports installed keys, types/ranges, effective values and writability. User settings only, with read-back verification and undo. No credential/security/autorun settings.",
+      "mutating": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation": {
+            "type": "string",
+            "enum": [
+              "list",
+              "get",
+              "set",
+              "reset"
+            ]
+          },
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "key": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "value": {}
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "workspace_desktop_undo",
+      "description": "Restore a desktop preference using its operation_id if its effective value still matches; preserve subsequent user changes.",
+      "mutating": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 36,
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          }
+        },
+        "required": [
+          "operation_id"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "workspace_stat",
+      "description": "Inspect a file/directory, resolved location, hardlink count and a regular file SHA-256. Use revision for binary move/trash.",
+      "mutating": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "root": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$"
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          }
+        },
+        "required": [
+          "root",
+          "path"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "workspace_read_many",
+      "description": "Read several text files in one call, with individual success/error results; a missing file does not discard the other reads.",
+      "mutating": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "root": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$"
+          },
+          "paths": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024
+            },
+            "maxItems": 20,
+            "uniqueItems": true
+          },
+          "max_lines": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "root",
+          "paths"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "workspace_find",
+      "description": "Find filenames by glob without reading file contents. Defaults to recursive search; large unrelated files are harmless. Continue using workspace_result.",
+      "mutating": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "root": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$"
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          "glob": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "depth": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 32
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "root",
+          "glob"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "workspace_edit",
+      "description": "Replace unique expected text snippets in a real UTF-8 file. Optional whole-file revision and preview, conflict detection and undo handle. No complete replacement body required.",
+      "mutating": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "root": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$"
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          "replacements": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "old": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 20000
+                },
+                "new": {
+                  "type": "string",
+                  "maxLength": 50000
+                }
+              },
+              "required": [
+                "old",
+                "new"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 20,
+            "uniqueItems": true,
+            "minItems": 1
+          },
+          "expected_sha256": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dry_run": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "root",
+          "path",
+          "replacements"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "workspace_undo",
+      "description": "Undo a committed file/config transaction if its outputs still match. Preserves concurrent changes. Repeated undo is idempotent.",
+      "mutating": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "transaction_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 36,
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          }
+        },
+        "required": [
+          "transaction_id"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "workspace_transfer",
+      "description": "Move/rename a regular file without overwrite or trash it recoverably beside its source. Text or binary; expected SHA-256 required. Same filesystem; returns restore handle. Follows the resolved target, not the symlink itself.",
+      "mutating": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "root": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$"
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          "destination": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          "trash": {
+            "type": "boolean"
+          },
+          "expected_sha256": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "root",
+          "path",
+          "expected_sha256"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "workspace_restore",
+      "description": "Restore a moved/trashed file using operation_id, with conflict detection and no overwrite. Also reconciles an interrupted move.",
+      "mutating": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 36,
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          }
+        },
+        "required": [
+          "operation_id"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "workspace_history",
+      "description": "List recent move/trash records and restore handles, including interrupted operations. File contents are not included.",
+      "mutating": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "workspace_config_discover",
+      "description": "Find JSON/INI/TOML configuration candidates within a named location; names only. Then use config_get/set/reset. No file content is executed.",
+      "mutating": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "root": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$"
+          }
+        },
+        "required": [
+          "root"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "workspace_config_get",
+      "description": "Read a configuration object or exact nested key array. Masks secret fields. Returns type, revision, persistence scope and effect. JSON/INI/TOML; file value is not necessarily application runtime state.",
+      "mutating": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "root": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$"
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          "key": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "maxItems": 20,
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "root",
+          "path"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "workspace_config_set",
+      "description": "Set an existing scalar preference with syntax validation, preserved unrelated text/comments and secrets, optional revision/preview, read-back verification and undo. Exact key array supports dotted literal names. Credential/security/execution settings return a handoff. JSON, INI and single-line TOML.",
+      "mutating": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "root": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$"
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          "key": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "maxItems": 20,
+            "uniqueItems": true,
+            "minItems": 1
+          },
+          "value": {},
+          "expected_sha256": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dry_run": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "root",
+          "path",
+          "key",
+          "value"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "workspace_config_reset",
+      "description": "Remove an existing scalar override, letting the application choose its default. Same preservation, effects, conflict detection and undo as config_set; application defaults are not invented.",
+      "mutating": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "root": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$"
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          "key": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "maxItems": 20,
+            "uniqueItems": true,
+            "minItems": 1
+          },
+          "expected_sha256": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dry_run": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "root",
+          "path",
+          "key"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "workspace_preferences",
+      "description": "Read/change/reset ordinary LOA preferences without reconnecting: search_case_sensitive, result_limit, context_lines, job_wait_ms. Returns previous value and undo arguments. Does not grant scope.",
+      "mutating": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "value": {},
+          "reset": {
+            "type": "boolean"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "workspace_diagnostics",
+      "description": "Inspect system, CPU, memory, storage, processes, network, packages or hardware directly as the ordinary user. Independent of inference, vector and legacy upstream services.",
+      "mutating": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation": {
+            "type": "string",
+            "enum": [
+              "system_summary",
+              "cpu_status",
+              "memory_status",
+              "storage_status",
+              "process_list",
+              "network_summary",
+              "package_inventory",
+              "hardware_inventory"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "workspace_service",
+      "description": "List/status/logs for user or system services without elevation. Start/stop/restart/reload existing user units and verify state. System changes and persistent enable/disable return a user handoff.",
+      "mutating": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation": {
+            "type": "string",
+            "enum": [
+              "list",
+              "status",
+              "logs",
+              "start",
+              "stop",
+              "restart",
+              "reload",
+              "enable",
+              "disable"
+            ]
+          },
+          "unit": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "user",
+              "system"
+            ]
+          },
+          "lines": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "workspace_search_start",
+      "description": "Start a cancellable background content search using the same structured arguments as workspace_search. Use workspace_search_result to collect pages and workspace_job_cancel to cancel. Useful for slow trees or regex searches, including read-only locations.",
+      "mutating": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "root": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$"
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "regex": {
+            "type": "boolean"
+          },
+          "case_sensitive": {
+            "type": "boolean"
+          },
+          "glob": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "context": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 5
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "root",
+          "query"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "workspace_search_result",
+      "description": "Collect a background search result. Running jobs return status; finished searches return normal immutable result pages. Cancellation and scan limits are explicit.",
+      "mutating": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 36,
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "job_id"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

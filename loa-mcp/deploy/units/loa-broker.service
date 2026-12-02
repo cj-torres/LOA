@@ -1,0 +1,36 @@
+[Unit]
+Description=Local Operations Appliance protected audit and proposal broker
+After=local-fs.target
+
+[Service]
+Type=simple
+User=root
+Group=loa-diagnostics
+RuntimeDirectory=loa
+RuntimeDirectoryMode=0755
+RuntimeDirectoryPreserve=yes
+ExecStart=/opt/loa/venv/bin/python -I -m loa control --allowed-uid @DIAG_UID@
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/loa /run/loa
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+# openat2 is required for race-safe path containment; this systemd flag blocks it.
+RestrictSUIDSGID=no
+CapabilityBoundingSet=
+RestrictNamespaces=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_UNIX
+MemoryMax=512M
+CPUQuota=50%
+TasksMax=32
+LimitNOFILE=128
+UMask=0077
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

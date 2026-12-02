@@ -1,0 +1,35 @@
+[Unit]
+Description=LOA curated local document ingestion
+Requires=qdrant.service
+After=qdrant.service
+RequiresMountsFor=/srv/loa-vector
+ConditionPathIsMountPoint=/srv/loa-vector
+
+[Service]
+Type=oneshot
+User=loa-indexer
+Group=loa-indexer
+ExecStartPre=/opt/loa/venv/bin/python -I -m loa check-vector-mount
+ExecStart=/opt/loa/venv/bin/python -I -m loa ingest
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ReadWritePaths=/srv/loa-vector/indexer
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+# openat2 is required for race-safe path containment; this systemd flag blocks it.
+RestrictSUIDSGID=no
+CapabilityBoundingSet=
+RestrictNamespaces=yes
+RestrictAddressFamilies=AF_UNIX AF_INET
+IPAddressDeny=any
+IPAddressAllow=localhost
+Nice=15
+IOSchedulingClass=idle
+MemoryMax=768M
+CPUQuota=50%
+TasksMax=32
+TimeoutStartSec=300
+Environment=HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 PYTHONDONTWRITEBYTECODE=1
