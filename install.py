@@ -18,7 +18,10 @@ def stage_components(release: Path, python: str, qdrant: Path | None = None) -> 
     shutil.copy2(SOURCE / terminal.name, terminal)
     recorder = release / "state-recorder"
     recorder.mkdir()
-    for name in ("record.py", "install.sh", "loa-state-recorder.service", "README.md"):
+    for name in (
+        "record.py", "install.sh", "loa-state-recorder.service", "README.md",
+        "loa-state-recorder-settings", "settings_backend.py",
+    ):
         shutil.copy2(SOURCE / "state-recorder" / name, recorder / name)
     source = SOURCE / "state-recorder"
     target_dir = Path(os.environ.get("CARGO_TARGET_DIR") or source / "target")

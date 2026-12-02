@@ -1,0 +1,262 @@
+#!/usr/bin/python3
+"""On-demand desktop settings for the background LOA state recorder."""
+
+import math
+import sys
+import threading
+from pathlib import Path
+
+try:
+    import gi
+    gi.require_version("Gtk", "3.0")
+    from gi.repository import GLib, Gtk, Pango
+except (ImportError, ValueError) as error:
+    sys.exit(f"The settings window requires GTK 3 and Python GObject bindings ({error}).")
+
+import settings_backend as backend
+
+
+def section(text):
+    label = Gtk.Label(xalign=0)
+    label.set_markup(f"<b>{text}</b>")
+    return label
+
+
+def field(grid, row, text, widget):
+    label = Gtk.Label(label=text, xalign=0, use_underline=True)
+    label.set_mnemonic_widget(widget)
+    grid.attach(label, 0, row, 1, 1)
+    grid.attach(widget, 1, row, 1, 1)
+
+
+class SettingsWindow(Gtk.ApplicationWindow):
+    def __init__(self, app, settings):
+        super().__init__(application=app, title="LOA State Recorder")
+        self.settings = settings
+        self.saving = False
+        self.polling = False
+        self.closed = False
+        self.set_default_size(570, -1)
+        self.set_border_width(20)
+        self.set_icon_name("utilities-system-monitor")
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        self.add(body)
+
+        body.pack_start(section("Recording"), False, False, 0)
+        live = Gtk.Grid(column_spacing=20, row_spacing=7)
+        body.pack_start(live, False, False, 0)
+        self.state = Gtk.Label(label="Checking…", xalign=0)
+        self.size = Gtk.Label(label="—", xalign=0)
+        self.active_file = Gtk.Label(label="—", xalign=0, selectable=True, hexpand=True)
+        self.active_file.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
+        self.cadence = Gtk.Label(label="—", xalign=0)
+        for row, (label, widget) in enumerate([
+            ("Service", self.state), ("Recorded data", self.size),
+            ("Active file", self.active_file), ("Current interval", self.cadence),
+        ]):
+            field(live, row, label, widget)
+
+        body.pack_start(Gtk.Separator(), False, False, 2)
+        body.pack_start(section("Recording settings"), False, False, 0)
+        self.form = Gtk.Grid(column_spacing=16, row_spacing=8)
+        body.pack_start(self.form, False, False, 0)
+        self.mode = Gtk.ComboBoxText()
+        self.mode.append("folder", "Numbered files in a folder")
+        self.mode.append("file", "One save file")
+        selected = "file" if settings.get("output_file") else "folder"
+        self.mode.set_active_id(selected)
+        field(self.form, 0, "Save _mode", self.mode)
+        self.paths = {
+            "folder": settings["output_directory"],
+            "file": settings.get("output_file") or str(Path(settings["output_directory"]) / "recording.jsonl"),
+        }
+        self.current_mode = selected
+        self.path = Gtk.Entry(text=self.paths[selected], hexpand=True, width_chars=28)
+        field(self.form, 1, "_Destination", self.path)
+        choose = Gtk.Button.new_with_mnemonic("_Browse…")
+        choose.connect("clicked", self.choose_destination)
+        self.form.attach(choose, 2, 1, 1, 1)
+        self.limit = Gtk.Entry(text=str(settings["max_mib"]), width_chars=12, halign=Gtk.Align.START)
+        self.limit.set_input_purpose(Gtk.InputPurpose.DIGITS)
+        field(self.form, 2, "Storage _limit (MiB)", self.limit)
+        self.interval = Gtk.Entry(text=str(settings["interval_seconds"]), width_chars=12, halign=Gtk.Align.START)
+        self.interval.set_input_purpose(Gtk.InputPurpose.NUMBER)
+        field(self.form, 3, "Snapshot _interval (seconds)", self.interval)
+
+        self.message = Gtk.Label(xalign=0, wrap=True)
+        self.message.set_max_width_chars(60)
+        body.pack_start(self.message, False, False, 0)
+        buttons = Gtk.ButtonBox(orientation=Gtk.Orientation.HORIZONTAL)
+        buttons.set_layout(Gtk.ButtonBoxStyle.END)
+        buttons.set_spacing(8)
+        body.pack_start(buttons, False, False, 0)
+        close = Gtk.Button.new_with_mnemonic("_Close")
+        close.connect("clicked", lambda *_: self.close())
+        buttons.add(close)
+        self.apply = Gtk.Button.new_with_mnemonic("_Apply")
+        self.apply.get_style_context().add_class("suggested-action")
+        self.apply.connect("clicked", self.save)
+        buttons.add(self.apply)
+        self.mode.connect("changed", self.mode_changed)
+        for entry in (self.path, self.limit, self.interval):
+            entry.connect("changed", self.edited)
+            entry.connect("activate", self.save)
+        self.apply.set_sensitive(False)
+        self.connect("delete-event", lambda *_: self.saving)
+        self.connect("destroy", self.on_destroy)
+        self.timer = GLib.timeout_add_seconds(3, self.refresh)
+        self.refresh()
+
+    def on_destroy(self, *_):
+        self.closed = True
+        GLib.source_remove(self.timer)
+
+    def edited(self, *_):
+        self.apply.set_sensitive(True)
+        self.message.set_text("")
+
+    def mode_changed(self, *_):
+        self.paths[self.current_mode] = self.path.get_text()
+        self.current_mode = self.mode.get_active_id()
+        self.path.set_text(self.paths[self.current_mode])
+        self.edited()
+
+    def choose_destination(self, *_):
+        single = self.current_mode == "file"
+        dialog = Gtk.FileChooserNative.new(
+            "Choose recording file" if single else "Choose recording folder", self,
+            Gtk.FileChooserAction.SAVE if single else Gtk.FileChooserAction.SELECT_FOLDER,
+            "Use File" if single else "Use Folder", "_Cancel",
+        )
+        path = Path(self.path.get_text()).expanduser()
+        if single:
+            if path.parent.is_dir():
+                dialog.set_current_folder(str(path.parent.resolve()))
+            dialog.set_current_name(path.name or "recording.jsonl")
+        elif path.is_dir():
+            dialog.set_filename(str(path.resolve()))
+        try:
+            if dialog.run() == Gtk.ResponseType.ACCEPT and dialog.get_filename():
+                self.path.set_text(dialog.get_filename())
+        finally:
+            dialog.destroy()
+
+    def refresh(self):
+        if self.closed:
+            return False
+        if self.polling or self.saving:
+            return True
+        self.polling = True
+        settings = self.settings
+
+        def read():
+            try:
+                info = backend.status(settings)
+            except Exception as error:
+                info = {"state": str(error), "stored_bytes": None, "active_file": None,
+                        "active_interval_seconds": None}
+            GLib.idle_add(self.show_status, settings, info)
+
+        threading.Thread(target=read, daemon=True).start()
+        return True
+
+    def show_status(self, settings, info):
+        self.polling = False
+        if self.closed or self.saving or settings is not self.settings:
+            return False
+        self.state.set_text(info["state"])
+        size = info["stored_bytes"]
+        self.size.set_text(GLib.format_size_full(size, GLib.FormatSizeFlags.IEC_UNITS) if size is not None else "—")
+        self.size.set_tooltip_text(f"{size:,} bytes" if size is not None else None)
+        file = info["active_file"]
+        self.active_file.set_text(str(file) if file else "—")
+        self.active_file.set_tooltip_text(str(file) if file else None)
+        interval = info["active_interval_seconds"]
+        self.cadence.set_text(f"{interval:g} s" if interval is not None else "—")
+        return False
+
+    def save(self, *_):
+        if self.saving or not self.apply.get_sensitive():
+            return
+        try:
+            path = Path(self.path.get_text()).expanduser()
+            if not path.is_absolute():
+                raise ValueError("Choose an absolute destination path.")
+        except (ValueError, RuntimeError) as error:
+            self.message.set_text(str(error))
+            return
+        try:
+            limit = int(self.limit.get_text())
+            if limit < 1:
+                raise ValueError
+        except ValueError:
+            self.message.set_text("Enter a storage limit of at least 1 MiB in whole numbers.")
+            self.limit.grab_focus()
+            return
+        try:
+            interval = float(self.interval.get_text())
+            if not math.isfinite(interval) or interval <= 0:
+                raise ValueError
+        except ValueError:
+            self.message.set_text("Enter a snapshot interval greater than zero, in seconds.")
+            self.interval.grab_focus()
+            return
+        single = self.current_mode == "file"
+        settings = dict(self.settings, output_directory=str(path.parent if single else path),
+                        max_mib=limit, interval_seconds=interval)
+        if single:
+            settings["output_file"] = str(path)
+        else:
+            settings.pop("output_file", None)
+        self.saving = True
+        self.form.set_sensitive(False)
+        self.apply.set_sensitive(False)
+        self.message.set_text("Applying settings…")
+
+        def apply_changes():
+            try:
+                message = backend.apply_settings(settings)
+                success = True
+            except Exception as error:
+                message = str(error)
+                success = False
+            GLib.idle_add(self.saved, settings, success, message)
+
+        threading.Thread(target=apply_changes, daemon=True).start()
+
+    def saved(self, settings, success, message):
+        self.saving = False
+        if self.closed:
+            return False
+        if success:
+            self.settings = settings
+        self.form.set_sensitive(True)
+        self.apply.set_sensitive(not success)
+        self.message.set_text(message)
+        self.refresh()
+        return False
+
+
+def activate(app):
+    if app.get_active_window():
+        app.get_active_window().present()
+        return
+    try:
+        settings = backend.load_settings()
+    except Exception as error:
+        dialog = Gtk.MessageDialog(message_type=Gtk.MessageType.ERROR, buttons=Gtk.ButtonsType.CLOSE,
+                                   text="Could not read recorder settings")
+        dialog.format_secondary_text(str(error))
+        dialog.run()
+        dialog.destroy()
+        return
+    window = SettingsWindow(app, settings)
+    window.show_all()
+    window.present()
+
+
+if __name__ == "__main__":
+    GLib.set_application_name("LOA State Recorder")
+    app = Gtk.Application(application_id="org.loa.StateRecorder.Settings")
+    app.connect("activate", activate)
+    sys.exit(app.run(sys.argv))

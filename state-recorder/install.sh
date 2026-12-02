@@ -24,6 +24,13 @@ esac
 config_dir=$config_home/$name
 unit_dir=$config_home/systemd/user
 settings=$config_dir/config.json
+case ${XDG_DATA_HOME-} in
+    /*) data_home=$XDG_DATA_HOME ;;
+    *) data_home=$HOME/.local/share ;;
+esac
+gui_dir=$data_home/$name
+menu_dir=$data_home/applications
+gui_name=$name-settings
 
 binary=$source_dir/$name
 if [ ! -f "$binary" ]; then
@@ -43,9 +50,32 @@ install_file() (
     mv -fT -- "$temp" "$2"
 )
 
-mkdir -p -- "$binary_dir" "$config_dir" "$unit_dir"
+mkdir -p -- "$binary_dir" "$config_dir" "$unit_dir" "$gui_dir" "$menu_dir"
 install_file "$binary" "$binary_dir/$name" 755 --help
 install_file "$source_dir/$name.service" "$unit_dir/$name.service" 644
+install_file "$source_dir/settings_backend.py" "$gui_dir/settings_backend.py" 644
+install_file "$source_dir/$gui_name" "$gui_dir/$gui_name" 755
+ln -sfT -- "$gui_dir/$gui_name" "$binary_dir/$gui_name"
+(
+    temp=$(mktemp -- "$menu_dir/.$name.XXXXXXXX")
+    trap 'rm -f -- "$temp"' EXIT
+    # Quote the Exec argument, then escape the enclosing desktop-entry value.
+    launcher=$(printf '%s' "$gui_dir/$gui_name" |
+        sed -z -e 's/[\\"$`]/\\&/g' -e 's/\\/\\\\/g' -e 's/%/%%/g' \
+            -e 's/\n/\\n/g' -e 's/\r/\\r/g' -e 's/\t/\\t/g')
+    cat > "$temp" <<EOF
+[Desktop Entry]
+Type=Application
+Name=LOA State Recorder
+Comment=View recorded data and change capture settings
+Exec=/usr/bin/python3 "$launcher"
+Icon=utilities-system-monitor
+Terminal=false
+Categories=System;Monitor;
+EOF
+    chmod 644 "$temp"
+    mv -fT -- "$temp" "$menu_dir/$name.desktop"
+)
 if [ ! -f "$settings" ]; then
     (
         temp=$(mktemp -- "$config_dir/.defaults.XXXXXXXX")
@@ -56,7 +86,7 @@ if [ ! -f "$settings" ]; then
     )
 fi
 
-printf 'Executable: %s\nSettings: %s\n' "$binary_dir/$name" "$settings"
+printf 'Executable: %s\nSettings: %s\nSettings window: %s\n' "$binary_dir/$name" "$settings" "$binary_dir/$gui_name"
 if [ "$start" = true ]; then
     systemctl --user daemon-reload
     systemctl --user enable "$name.service"

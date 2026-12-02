@@ -64,7 +64,7 @@ That command reuses your existing LOA workspace configuration. On a fresh instal
 
 The full MCP server exposes file, search, application, desktop, service, storage, network, web, Wine, inference and semantic tools. File tools enforce named locations and operation-specific permissions. Native command execution has the desktop account's permissions. For a chat client that only needs a subset, select a narrow server profile in the operating guide. The HTTP tools permit anonymous public reads by default and request trusted user approval for explicit headers, other methods and configured local origins. [MCP operating guide](loa-mcp/docs/family/guide.md) · [Tool reference](loa-mcp/docs/family/tools.md) · [Web permissions](loa-mcp/docs/web/specification.md)
 
-The workspace also builds a passive Linux state recorder. Its own installer controls whether it runs as a user service. [Recorder setup](state-recorder/README.md)
+The workspace also builds a passive Linux state recorder. Its installer adds a settings window to the applications menu where you can choose a recording file or folder, storage limit and sampling interval. [Recorder setup](state-recorder/README.md)
 
 ## Development
 

@@ -31,11 +31,11 @@ if grep -Eq 'INTERP|\(NEEDED\)' "$work/elf.txt"; then
     echo "Release binary requires a dynamic loader or shared libraries." >&2
     exit 1
 fi
-install -m 755 -- "$binary" "$source_dir/install.sh" "$work/"
-install -m 644 -- "$source_dir/loa-state-recorder.service" "$work/"
+install -m 755 -- "$binary" "$source_dir/install.sh" "$source_dir/loa-state-recorder-settings" "$work/"
+install -m 644 -- "$source_dir/loa-state-recorder.service" "$source_dir/settings_backend.py" "$work/"
 tar --create --gzip --file="$work/payload.tar.gz" --directory="$work" \
     --mtime=@0 --owner=0 --group=0 --numeric-owner \
-    loa-state-recorder install.sh loa-state-recorder.service
+    loa-state-recorder install.sh loa-state-recorder.service loa-state-recorder-settings settings_backend.py
 payload_hash=$(sha256sum < "$work/payload.tar.gz")
 
 cat > "$work/header" <<'HEADER'

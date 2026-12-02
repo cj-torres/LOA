@@ -56,3 +56,14 @@ def test_unknown_or_incomplete_catalog_recipe_fails_closed():
     without_tokenizer = {**desc["contract"], "processor_assets": []}
     with pytest.raises(EmbeddingError):
         client._configure_profile("incomplete", {**desc, "contract": without_tokenizer})
+
+
+def test_capacity_refusal_preserves_profile_and_prevents_submission():
+    client = object.__new__(EmbeddingClient)
+    description = EXAMPLES["minilm-mean.v1"]["description"]
+    capacity = {"exceeds_limits": True, "executions": [{"message": "Needs 9 GiB with headroom."}]}
+    client._configure_profile("selected", {**description, "capacity": capacity})
+    client._api = Mock()
+    with pytest.raises(EmbeddingError, match="RESOURCE_EXHAUSTED for selected.*9 GiB"):
+        client._embed_batch([{}], [1], "document")
+    client._api.call.assert_not_called()

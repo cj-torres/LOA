@@ -158,6 +158,10 @@ class EmbeddingClient:
             raise EmbeddingError(f"Could not load the embedding profile for '{model}': {error}") from error
 
     def _configure_profile(self, model, description):
+        capacity = description.get("capacity", {})
+        self._capacity_error = None
+        if capacity.get("exceeds_limits"):
+            self._capacity_error = f"RESOURCE_EXHAUSTED for {model}. " + capacity["executions"][0]["message"]
         contract = description.get("contract", {})
         io = description.get("io", {})
         model_id = description.get("model_id")
@@ -247,6 +251,8 @@ class EmbeddingClient:
         return vectors
 
     def _embed_batch(self, items, counts, purpose):
+        if self._capacity_error:
+            raise EmbeddingError(self._capacity_error)
         request = {
             "model": self.profile["model_id"],
             "schema_version": 1,

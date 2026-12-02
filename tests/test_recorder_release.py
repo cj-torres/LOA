@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import shutil
 import subprocess
 
 import pytest
@@ -32,6 +33,7 @@ def install_env(tmp_path):
         **os.environ,
         "HOME": str(home),
         "XDG_CONFIG_HOME": str(home / ".config"),
+        "XDG_DATA_HOME": str(home / 'data "with" $cash and 100%'),
         "XDG_STATE_HOME": str(home / ".local/state"),
         "DBUS_SESSION_BUS_ADDRESS": f"unix:path={tmp_path}/unused-bus",
         "XDG_RUNTIME_DIR": str(tmp_path),
@@ -74,6 +76,27 @@ def test_incomplete_download_leaves_home_untouched(installer, install_env, tmp_p
     assert result.returncode != 0
     assert not list(Path(install_env["HOME"]).iterdir())
     assert not list(Path(install_env["TMPDIR"]).iterdir())
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="the recorder installs for an ordinary user")
+def test_installed_desktop_entry_launches_its_script(installer, install_env, tmp_path):
+    home = Path(install_env["HOME"])
+    data = Path(install_env["XDG_DATA_HOME"])
+    subprocess.run(["sh", installer, "--no-start"], cwd=tmp_path, env=install_env, check=True)
+    launcher = home / ".local/bin/loa-state-recorder-settings"
+    assert launcher.is_symlink() and os.access(launcher, os.X_OK)
+    assert launcher.read_bytes() == (SOURCE / launcher.name).read_bytes()
+    assert (launcher.resolve().parent / "settings_backend.py").read_bytes() == (SOURCE / "settings_backend.py").read_bytes()
+    desktop = data / "applications/loa-state-recorder.desktop"
+    assert "Name=LOA State Recorder" in desktop.read_text().splitlines()
+    if shutil.which("desktop-file-validate"):
+        subprocess.run(["desktop-file-validate", desktop], check=True)
+    if shutil.which("gio"):
+        # Exercise the desktop parser without opening a window on the test runner.
+        launcher.write_text('print("settings launcher reached", flush=True)\n')
+        result = subprocess.run(["gio", "launch", desktop], cwd=tmp_path, env=install_env,
+                                capture_output=True, text=True, timeout=10, check=True)
+        assert result.stdout.strip() == "settings launcher reached", result.stderr
 
 
 @pytest.mark.skipif(os.geteuid() == 0, reason="the recorder installs for an ordinary user")

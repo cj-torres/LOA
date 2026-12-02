@@ -6,16 +6,18 @@ use std::{env, error::Error, fs, io, path::PathBuf, process::ExitCode, time::Dur
 
 const MIB: u64 = 1024 * 1024;
 const HELP: &str = "\
-loa-state-recorder [--config FILE] [--output DIR] [--max-mib MIB] [--interval SECONDS] [--count N]
+loa-state-recorder [--config FILE] [--output DIR | --output-file FILE] [--max-mib MIB] [--interval SECONDS] [--count N]
 Record passive Linux host measurements in local JSON Lines files.
 By default settings are read from $XDG_CONFIG_HOME/loa-state-recorder/config.json
 (~/.config when XDG_CONFIG_HOME is unset). Command-line options override settings.
-Use --print-default-config to print a settings file with the defaults for this user.";
+Use --print-default-config to print default settings, or --check-config to validate the settings and destination.";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Settings {
     output_directory: PathBuf,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    output_file: Option<PathBuf>,
     max_mib: u64,
     #[serde(default = "default_interval")]
     interval_seconds: f64,
@@ -44,6 +46,7 @@ fn xdg_dir(variable: &str, fallback: &str) -> io::Result<PathBuf> {
 fn defaults() -> io::Result<Settings> {
     Ok(Settings {
         output_directory: xdg_dir("XDG_STATE_HOME", ".local/state")?.join("loa-state-recorder"),
+        output_file: None,
         max_mib: 1024,
         interval_seconds: default_interval(),
     })
@@ -52,6 +55,8 @@ fn defaults() -> io::Result<Settings> {
 fn run() -> Result<(), Box<dyn Error>> {
     let mut config = None;
     let mut output = None;
+    let mut output_file = None;
+    let mut check = false;
     let mut max_mib = None;
     let mut interval = None;
     let mut count = None;
@@ -77,6 +82,8 @@ fn run() -> Result<(), Box<dyn Error>> {
             }
             "--config" => config = Some(PathBuf::from(value()?)),
             "--output" => output = Some(PathBuf::from(value()?)),
+            "--output-file" => output_file = Some(PathBuf::from(value()?)),
+            "--check-config" if inline_value.is_none() => check = true,
             "--max-mib" => max_mib = Some(value()?.parse::<u64>()?),
             "--interval" => interval = Some(value()?.parse::<f64>()?),
             "--count" => count = Some(value()?.parse::<u64>()?),
@@ -103,8 +110,23 @@ fn run() -> Result<(), Box<dyn Error>> {
         )
         .into());
     }
-    if let Some(directory) = output {
-        settings.output_directory = directory;
+    match (output, output_file) {
+        (Some(_), Some(_)) => return Err("choose either --output or --output-file".into()),
+        (Some(directory), None) => {
+            settings.output_directory = directory;
+            settings.output_file = None;
+        }
+        (None, Some(file)) => settings.output_file = Some(env::current_dir()?.join(file)),
+        (None, None) => (),
+    }
+    if let Some(file) = &settings.output_file {
+        if !file.is_absolute() || file.file_name().is_none() {
+            return Err("output_file must be an absolute file path".into());
+        }
+        settings.output_directory = file
+            .parent()
+            .ok_or("output_file needs a parent directory")?
+            .to_owned();
     }
     let bytes = max_mib
         .unwrap_or(settings.max_mib)
@@ -116,7 +138,17 @@ fn run() -> Result<(), Box<dyn Error>> {
     if interval_ns == 0 || count == Some(0) {
         return Err("interval and count must be positive".into());
     }
-    record::record(&settings.output_directory, interval_ns, count, bytes)?;
+    if check {
+        record::check_destination(&settings.output_directory, settings.output_file.as_deref())?;
+    } else {
+        record::record(
+            &settings.output_directory,
+            settings.output_file.as_deref(),
+            interval_ns,
+            count,
+            bytes,
+        )?;
+    }
     Ok(())
 }
 

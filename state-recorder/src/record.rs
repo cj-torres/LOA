@@ -1,9 +1,11 @@
 use crate::sensors::{collect_sample, machine_info};
 use serde_json::{json, Value};
+use std::ffi::CString;
 use std::fs::{self, DirBuilder, File, OpenOptions};
-use std::io::{self, Read, Write};
+use std::io::{self, BufRead, BufReader, Read, Write};
 use std::os::fd::{AsRawFd, FromRawFd, RawFd};
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::{DirBuilderExt, FileExt, OpenOptionsExt};
 use std::path::Path;
 
 const NS: u64 = 1_000_000_000;
@@ -135,6 +137,32 @@ fn valid_id(id: &str) -> bool {
         })
 }
 
+fn exclusive_lock(file: &File, message: &str) -> io::Result<()> {
+    if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0 {
+        return Ok(());
+    }
+    let err = io::Error::last_os_error();
+    if err.kind() == io::ErrorKind::WouldBlock {
+        return Err(io::Error::new(err.kind(), message.to_owned()));
+    }
+    Err(err)
+}
+
+fn read_device_id(file: &File) -> io::Result<Option<String>> {
+    let mut contents = String::new();
+    file.take(64).read_to_string(&mut contents)?;
+    if contents.is_empty() {
+        return Ok(None);
+    }
+    if contents.len() == 64 || !valid_id(contents.trim()) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "invalid .device-id",
+        ));
+    }
+    Ok(Some(contents.trim().to_ascii_lowercase()))
+}
+
 fn lock_device(output: &Path) -> io::Result<(File, String)> {
     let mut file = OpenOptions::new()
         .read(true)
@@ -150,33 +178,9 @@ fn lock_device(output: &Path) -> io::Result<(File, String)> {
             ".device-id must be a regular file",
         ));
     }
-    if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
-        let err = io::Error::last_os_error();
-        if err.kind() == io::ErrorKind::WouldBlock {
-            return Err(io::Error::new(
-                err.kind(),
-                "another recorder is using this output directory",
-            ));
-        }
-        return Err(err);
-    }
-    let mut contents = String::new();
-    (&file).take(64).read_to_string(&mut contents)?;
-    let id = contents.trim();
-    if !id.is_empty() {
-        if contents.len() == 64 || !valid_id(id) {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                "invalid .device-id",
-            ));
-        }
-        return Ok((file, id.to_ascii_lowercase()));
-    }
-    if !contents.is_empty() {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "empty ID in .device-id",
-        ));
+    exclusive_lock(&file, "another recorder is using this output directory")?;
+    if let Some(id) = read_device_id(&file)? {
+        return Ok((file, id));
     }
     let id = new_id()?;
     writeln!(file, "{id}")?;
@@ -203,17 +207,145 @@ fn json_line(value: &Value) -> io::Result<Vec<u8>> {
     Ok(line)
 }
 
+fn check_header(value: &Value) -> bool {
+    value["type"] == "header"
+        && value["schema_version"] == 1
+        && value["device_id"].as_str().is_some_and(valid_id)
+        && value["run_id"].as_str().is_some_and(valid_id)
+        && value["interval_ns"].as_u64().is_some_and(|n| n > 0)
+        && value["machine"].is_object()
+}
+
+// Inspect the file's identity and append boundary without scanning a potentially
+// large recording. An incomplete tail is left intact for the user to recover.
+fn validate_recording(file: &File) -> io::Result<()> {
+    let metadata = file.metadata()?;
+    if !metadata.is_file() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "destination must be a regular file",
+        ));
+    }
+    let len = metadata.len();
+    if len == 0 {
+        return Ok(());
+    }
+    let invalid = || {
+        io::Error::new(
+            io::ErrorKind::InvalidData,
+            "choose an empty file or a complete LOA recording",
+        )
+    };
+    const MAX_ROW: u64 = 64 * 1024;
+    let mut head = Vec::new();
+    BufReader::new(file.take(MAX_ROW)).read_until(b'\n', &mut head)?;
+    if head.last() != Some(&b'\n') || !serde_json::from_slice(&head).is_ok_and(|v| check_header(&v))
+    {
+        return Err(invalid());
+    }
+    let start = len.saturating_sub(MAX_ROW);
+    let mut tail = vec![0; (len - start) as usize];
+    file.read_exact_at(&mut tail, start)?;
+    let complete = tail.strip_suffix(b"\n").ok_or_else(invalid)?;
+    let row: Value =
+        serde_json::from_slice(complete.rsplit(|b| *b == b'\n').next().unwrap_or_default())
+            .map_err(|_| invalid())?;
+    if !check_header(&row)
+        && !(row["type"] == "sample" && row["sequence"].is_u64() && row["metrics"].is_object())
+    {
+        return Err(invalid());
+    }
+    Ok(())
+}
+
+fn check_access(path: &Path, flags: libc::c_int) -> io::Result<()> {
+    let name = CString::new(path.as_os_str().as_bytes())?;
+    if unsafe { libc::access(name.as_ptr(), flags) } != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
+}
+
+fn inspect_existing(path: &Path) -> io::Result<Option<File>> {
+    let metadata = match fs::symlink_metadata(path) {
+        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(None),
+        result => result?,
+    };
+    if !metadata.is_file() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!("{} must be a regular file", path.display()),
+        ));
+    }
+    // Open with the same access required for recording, without creating or writing.
+    let file = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)?;
+    Ok(Some(file))
+}
+
+pub fn check_destination(output: &Path, output_file: Option<&Path>) -> io::Result<()> {
+    let absolute = std::path::absolute(output)?;
+    let mut ancestor = absolute.as_path();
+    loop {
+        match fs::symlink_metadata(ancestor) {
+            Err(err) if err.kind() == io::ErrorKind::NotFound => {
+                ancestor = ancestor
+                    .parent()
+                    .ok_or_else(|| io::Error::other("output directory has no existing parent"))?;
+            }
+            result => {
+                result?;
+                break;
+            }
+        }
+    }
+    if !fs::metadata(ancestor)?.is_dir() {
+        return Err(io::Error::new(
+            io::ErrorKind::NotADirectory,
+            "output directory is not a directory",
+        ));
+    }
+    check_access(ancestor, libc::R_OK | libc::W_OK | libc::X_OK)?;
+    if let Some(identity) = inspect_existing(&output.join(".device-id"))? {
+        read_device_id(&identity)?;
+    }
+    if let Some(path) = output_file {
+        if path.file_name().is_none_or(|n| n == ".device-id") {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "choose a recording filename other than .device-id",
+            ));
+        }
+        if let Some(file) = inspect_existing(path)? {
+            validate_recording(&file)?;
+        }
+    }
+    Ok(())
+}
+
 pub fn record(
     output: &Path,
+    output_file: Option<&Path>,
     interval_ns: u64,
     count: Option<u64>,
     limit_bytes: u64,
 ) -> io::Result<()> {
-    record_segments(output, interval_ns, count, limit_bytes, SEGMENT_BYTES)
+    record_segments(
+        output,
+        output_file,
+        interval_ns,
+        count,
+        limit_bytes,
+        SEGMENT_BYTES,
+    )
 }
 
 fn record_segments(
     output: &Path,
+    output_file: Option<&Path>,
     interval_ns: u64,
     count: Option<u64>,
     limit_bytes: u64,
@@ -225,6 +357,9 @@ fn record_segments(
             "interval and count must be positive",
         ));
     }
+    if output_file.is_some() {
+        check_destination(output, output_file)?;
+    }
     DirBuilder::new()
         .recursive(true)
         .mode(0o700)
@@ -235,8 +370,25 @@ fn record_segments(
         "type": "header", "schema_version": 1, "device_id": device_id,
         "run_id": run_id, "interval_ns": interval_ns, "machine": machine_info()?
     });
-    let mut used = recording_size(output)?;
-    let mut stream: Option<File> = None;
+    let mut stream = if let Some(path) = output_file {
+        let file = OpenOptions::new()
+            .read(true)
+            .append(true)
+            .create(true)
+            .mode(0o600)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+            .open(path)?;
+        exclusive_lock(&file, "another recorder is using this file")?;
+        validate_recording(&file)?;
+        eprintln!("Recording to {}", path.display());
+        Some(file)
+    } else {
+        None
+    };
+    let mut used = match stream.as_ref() {
+        Some(file) => file.metadata()?.len(),
+        None => recording_size(output)?,
+    };
     let mut current_size = 0;
     let mut segment = 0;
     let mut sequence = 0;
@@ -254,9 +406,10 @@ fn record_segments(
             "missed_intervals": missed, "metrics": metrics
         }))?;
         let size = line.len() as u64;
-        let rotate = stream.is_none() || current_size + size > segment_bytes;
+        let rotate =
+            output_file.is_none() && (stream.is_none() || current_size + size > segment_bytes);
         let mut prefix = Vec::new();
-        if rotate {
+        if rotate || sequence == 0 {
             header["segment"] = json!(segment);
             prefix = json_line(&header)?;
         }
@@ -295,6 +448,57 @@ mod tests {
     use super::*;
 
     #[test]
+    fn selected_file_appends_runs_and_respects_its_own_limit() {
+        let dir = std::env::temp_dir().join(format!("loa-recorder-test-{}", new_id().unwrap()));
+        let path = dir.join("selected recording.jsonl");
+        check_destination(&dir, Some(&path)).unwrap();
+        assert!(!dir.exists());
+        record_segments(&dir, Some(&path), 100_000, Some(2), 100_000, 1).unwrap();
+        let original = fs::read(&path).unwrap();
+        let full = original.len() as u64;
+        record(&dir, Some(&path), 300_000, Some(1), full).unwrap();
+        assert_eq!(fs::read(&path).unwrap(), original);
+        record(&dir, Some(&path), 300_000, Some(1), full + 100_000).unwrap();
+        let data = fs::read_to_string(&path).unwrap();
+        assert!(data.as_bytes().starts_with(&original));
+        let rows: Vec<Value> = data
+            .lines()
+            .map(|s| serde_json::from_str(s).unwrap())
+            .collect();
+        assert_eq!(rows.len(), 5);
+        assert_eq!(rows[0]["interval_ns"], 100_000);
+        assert_eq!(rows[3]["interval_ns"], 300_000);
+        assert_eq!(rows[2]["sequence"], 1);
+        assert_eq!(rows[4]["sequence"], 0);
+        assert_ne!(rows[0]["run_id"], rows[3]["run_id"]);
+        assert_eq!(rows[0]["device_id"], rows[3]["device_id"]);
+        let mut file = OpenOptions::new().append(true).open(&path).unwrap();
+        file.write_all(b"{\"type\":\"samp").unwrap();
+        let torn = fs::read(&path).unwrap();
+        assert!(check_destination(&dir, Some(&path)).is_err());
+        assert!(record(&dir, Some(&path), 100_000, Some(1), 100_000).is_err());
+        assert_eq!(fs::read(&path).unwrap(), torn);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn selected_file_rejects_unrelated_data_and_symlinks() {
+        let dir = std::env::temp_dir().join(format!("loa-recorder-test-{}", new_id().unwrap()));
+        fs::create_dir(&dir).unwrap();
+        let path = dir.join("notes.jsonl");
+        let link = dir.join("alias.jsonl");
+        fs::write(&path, b"{\"notes\":true}\n").unwrap();
+        std::os::unix::fs::symlink(&path, &link).unwrap();
+        for destination in [&path, &link] {
+            assert!(check_destination(&dir, Some(destination)).is_err());
+            assert!(record(&dir, Some(destination), 100_000, Some(1), 100_000).is_err());
+        }
+        assert_eq!(fs::read(&path).unwrap(), b"{\"notes\":true}\n");
+        assert!(!dir.join(".device-id").exists());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn clock_reports_missed_intervals() {
         let mut clock = RecordingClock::new(1_000_000).unwrap();
         std::thread::sleep(std::time::Duration::from_millis(10));
@@ -304,7 +508,7 @@ mod tests {
     #[test]
     fn rotated_segments_keep_run_and_sequence() {
         let dir = std::env::temp_dir().join(format!("loa-recorder-test-{}", new_id().unwrap()));
-        record_segments(&dir, 1_000_000, Some(2), 1_000_000, 1).unwrap();
+        record_segments(&dir, None, 1_000_000, Some(2), 1_000_000, 1).unwrap();
         let mut paths: Vec<_> = fs::read_dir(&dir)
             .unwrap()
             .map(Result::unwrap)
