@@ -4,8 +4,6 @@ import json
 import os
 from pathlib import Path
 import re
-import shlex
-import socket
 import tempfile
 import time
 from .common import *

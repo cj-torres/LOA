@@ -1,8 +1,5 @@
 """Direct typed Git operations, supporting authorized linked worktrees."""
-import os
-from pathlib import Path
 import re
-import subprocess
 from .core import Denied, run_fixed as _run_fixed
 
 def run_fixed(argv, timeout, cap):

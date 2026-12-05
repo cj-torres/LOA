@@ -34,7 +34,8 @@ def stage_components(release: Path, python: str, qdrant: Path | None = None) -> 
     subprocess.run([native, "--help"], stdout=subprocess.DEVNULL, check=True)
     target = release / "semantic"
     target.mkdir()
-    for name in ("semantic-engine", "loa-semantic"):
+    semantic_launchers = ("semantic-engine", "loa-semantic")
+    for name in semantic_launchers:
         shutil.copy2(SOURCE / name, target / name)
     for name in ("semantic_engine", "loa"):
         shutil.copytree(
@@ -71,7 +72,7 @@ def stage_components(release: Path, python: str, qdrant: Path | None = None) -> 
     env = os.environ.copy()
     env.pop("LOA_SEMANTIC_PYTHON", None)
     env.pop("SEMANTIC_ENGINE_PYTHON", None)
-    for name in ("semantic-engine", "loa-semantic"):
+    for name in semantic_launchers:
         subprocess.run([target / name, "--help"], env=env, stdout=subprocess.DEVNULL, check=True)
     env.pop("LOA_PYTHON", None)
     subprocess.run([terminal, "tools", "--help"], env=env, stdout=subprocess.DEVNULL, check=True)

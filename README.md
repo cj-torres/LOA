@@ -1,12 +1,12 @@
 # LOA
 
-LOA (Local Operations Appliance) gives MCP clients an interface to a Linux desktop. A client can read a file in a named workspace, search a project, inspect a user service, run a registered model, or retrieve the passage that answers a question. The same tools are available from a terminal through `loa-cli`.
+LOA (Local Operations Appliance) gives MCP clients access to a Linux desktop. Clients can work with files in configured locations, inspect services, run registered models, and search documents by meaning. Use `loa-cli` to call the same tools from a terminal.
 
 ## Install on Linux
 
 The full workspace requires Python 3.12 or newer with `venv` and pip, Rust with Cargo, Git, and a C linker. Run the installer as your desktop user. The example below creates an empty directory as the first workspace. Substitute an existing project directory to make its files available as the writable `project` location.
 
-From the extracted LOA source release or the root of a [LOA checkout](https://github.com/cj-torres/LOA), run the following. It installs InferenceD's 0.4 client into the same virtual environment as LOA. The first build downloads Python and Rust dependencies.
+Run these commands from the root of the LOA checkout or extracted source release. The first build downloads Python and Rust dependencies.
 
 ```sh
 python3 -m venv "$HOME/.local/share/loa-venv"
@@ -24,7 +24,7 @@ loa="$HOME/.local/share/loa-workspace/current/loa-cli"
 "$loa" tools call loa_files_list '{"location":"project","path":"."}'
 ```
 
-The default install prefix is `~/.local/share/loa-workspace`. On upgrade, activate the same environment and run `python install.py` without `--root`. The installer preserves your configuration and switches the `current` symlink after checking the new release. Use `python install.py --help` for alternate paths and `--inference-socket`.
+The default install prefix is `~/.local/share/loa-workspace`. On upgrade, activate the same environment and run `python install.py` without `--root`. The installer preserves your configuration and switches the `current` symlink after checking the new release. Use `python install.py --help` for alternate paths and `--inference-socket`. If you pass a custom `--config FILE` to the installer, pass the same path after `loa-cli tools --config`.
 
 ## How the projects fit together
 
@@ -39,9 +39,9 @@ LOA's optional component catalog and installation tools look for the `inference-
 
 ### Enable semantic search
 
-Install and start InferenceD with its published CPU model catalog. Run `hf-infget install bge-small` to register BGE Small. If you built the InferenceD recipes locally, pass `--wheelhouse PATH` to the directory containing those recipe wheels. Semantic Engine verifies the tokenizer in the Hugging Face cache used by the downloader. For a custom cache, set `HF_HUB_CACHE` in the MCP server environment or pass `--tokenizer /absolute/path/to/tokenizer.json` when setting up storage. [InferenceD model setup](https://github.com/cj-torres/inferenced#readme)
+Start InferenceD and register the CPU BGE-small model. For a source build, run `hf-infget install bge-small --wheelhouse PATH` with the path to the recipe wheels. Semantic Engine verifies the tokenizer in the Hugging Face cache used by the downloader. For a custom cache, set `HF_HUB_CACHE` in the MCP server environment or pass `--tokenizer /absolute/path/to/tokenizer.json` when setting up storage. [InferenceD model setup](https://github.com/cj-torres/inferenced/blob/main/docs/catalog.md#use-the-shortcuts)
 
-With Qdrant 1.16 or later and OpenSSL installed, run this command for a new personal index. It creates credentials for your desktop account and keeps the database in user data storage. Add `--data-dir PATH` to choose its location on first use.
+With Qdrant 1.16 or later and OpenSSL installed, initialize personal storage for the desktop account. Add `--data-dir PATH` to select its location on first use.
 
 ```sh
 engine="$HOME/.local/share/loa-workspace/current/semantic/semantic-engine"
@@ -62,7 +62,7 @@ That command reuses your existing LOA workspace configuration. On a fresh instal
 
 ## Tool access
 
-The full MCP server exposes file, search, application, desktop, service, storage, network, web, Wine, inference and semantic tools. File tools enforce named locations and operation-specific permissions. Native command execution has the desktop account's permissions. For a chat client that only needs a subset, select a narrow server profile in the operating guide. The HTTP tools permit anonymous public reads by default and request trusted user approval for explicit headers, other methods and configured local origins. [MCP operating guide](loa-mcp/docs/family/guide.md) · [Tool reference](loa-mcp/docs/family/tools.md) · [Web permissions](loa-mcp/docs/web/specification.md)
+File tools use named locations and check permissions for each operation. Start with `loa_core_capabilities` to see available modules and `loa_core_help` for an individual tool. Native command execution has the desktop account's permissions. For a chat client that only needs a subset, select a narrow server profile in the operating guide. The HTTP tools permit anonymous public reads by default and request trusted user approval for explicit headers, other methods and configured local origins. [MCP operating guide](loa-mcp/docs/family/guide.md) · [Tool reference](loa-mcp/docs/family/tools.md) · [Web permissions](loa-mcp/docs/web/specification.md)
 
 The workspace also builds a passive Linux state recorder. Its installer adds a settings window to the applications menu where you can choose a recording file or folder, storage limit and sampling interval. [Recorder setup](state-recorder/README.md)
 
@@ -75,5 +75,7 @@ python -m pip install './loa-mcp[test]'
 python -m pytest -q tests
 (cd loa-mcp && python -m pytest -q tests/test_family_search.py tests/test_semantic_mcp.py tests/test_terminal.py)
 ```
+
+For the live model tests, set `INFERENCE_SOCKET` to a disposable InferenceD service. Without that setting, the tests use the desktop user’s default socket. The legacy Qdrant test reads its binary and embedding assets from `LOA_TEST_VENDOR`.
 
 [Workspace contributor guide](AGENTS.md) · [MCP contributor guide](loa-mcp/AGENTS.md)

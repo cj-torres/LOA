@@ -4,7 +4,7 @@
 
 Make source changes in this project directory and run the relevant checks here. Install verified releases to a separate installation directory. Treat installed releases as deployment outputs and make fixes in the project source before reinstalling.
 
-Use the ordinary-user `install.py` at the project root to release both components. Its default prefix is `~/.local/share/loa-workspace`, which holds versioned releases and a stable `current` symlink. Follow the [MCP contributor instructions](loa-mcp/AGENTS.md) for testing and installed verification.
+Run `install.py` as your desktop user to install the MCP server, semantic CLI, and standalone recorder. Its default prefix is `~/.local/share/loa-workspace`, which holds versioned releases and a stable `current` symlink. Follow the [MCP contributor instructions](loa-mcp/AGENTS.md) for testing and installed verification.
 
 ## Directory guides
 

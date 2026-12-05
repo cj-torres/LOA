@@ -1,10 +1,8 @@
 """Independent host observations, capabilities, preferences and evidence-based diagnosis."""
 
-import json
 import os
 from pathlib import Path
 import shutil
-import time
 from concurrent.futures import ThreadPoolExecutor, wait
 from . import __version__
 from .common import *
